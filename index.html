@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>URL Shortener</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    h1 {
+      font-size: 2.5rem;
+      margin-bottom: 0.5rem;
+      background: linear-gradient(135deg, #38bdf8, #818cf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    p.subtitle {
+      color: #94a3b8;
+      margin-bottom: 2rem;
+    }
+    .card {
+      background: #1e293b;
+      border-radius: 1rem;
+      padding: 2rem;
+      width: 100%;
+      max-width: 540px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+    }
+    form { display: flex; gap: 0.5rem; }
+    input[type="url"] {
+      flex: 1;
+      padding: 0.75rem 1rem;
+      border: 1px solid #334155;
+      border-radius: 0.5rem;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input[type="url"]:focus { border-color: #38bdf8; }
+    button {
+      padding: 0.75rem 1.5rem;
+      border: none;
+      border-radius: 0.5rem;
+      background: linear-gradient(135deg, #38bdf8, #818cf8);
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    button:hover { opacity: 0.9; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .result {
+      margin-top: 1.5rem;
+      padding: 1rem;
+      background: #0f172a;
+      border-radius: 0.5rem;
+      display: none;
+      word-break: break-all;
+    }
+    .result.visible { display: block; }
+    .result a {
+      color: #38bdf8;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 1.1rem;
+    }
+    .result a:hover { text-decoration: underline; }
+    .copy-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-top: 0.5rem;
+    }
+    .copy-btn {
+      padding: 0.4rem 0.8rem;
+      font-size: 0.85rem;
+      background: #334155;
+    }
+    .copy-btn:hover { background: #475569; }
+    .error {
+      margin-top: 1rem;
+      color: #f87171;
+      display: none;
+    }
+    .error.visible { display: block; }
+    .history {
+      margin-top: 2rem;
+      width: 100%;
+      max-width: 540px;
+    }
+    .history h2 {
+      font-size: 1.1rem;
+      color: #94a3b8;
+      margin-bottom: 0.75rem;
+    }
+    .history-item {
+      background: #1e293b;
+      border-radius: 0.5rem;
+      padding: 0.75rem 1rem;
+      margin-bottom: 0.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+    }
+    .history-item a { color: #38bdf8; text-decoration: none; font-size: 0.9rem; }
+    .history-item span { color: #64748b; font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+  </style>
+</head>
+<body>
+  <h1>URL Shortener</h1>
+  <p class="subtitle">Paste a long URL and get a short link instantly</p>
+  <div class="card">
+    <form id="shorten-form">
+      <input type="url" id="url-input" placeholder="https://example.com/very-long-url..." required />
+      <button type="submit" id="submit-btn">Shorten</button>
+    </form>
+    <div class="result" id="result">
+      <div class="copy-row">
+        <a id="short-link" href="#" target="_blank"></a>
+        <button class="copy-btn" id="copy-btn">Copy</button>
+      </div>
+    </div>
+    <div class="error" id="error"></div>
+  </div>
+  <div class="history" id="history"></div>
+
+  <script>
+    const form = document.getElementById('shorten-form');
+    const urlInput = document.getElementById('url-input');
+    const submitBtn = document.getElementById('submit-btn');
+    const resultDiv = document.getElementById('result');
+    const shortLink = document.getElementById('short-link');
+    const copyBtn = document.getElementById('copy-btn');
+    const errorDiv = document.getElementById('error');
+    const historyDiv = document.getElementById('history');
+
+    function getHistory() {
+      try { return JSON.parse(localStorage.getItem('url-history') || '[]'); } catch { return []; }
+    }
+
+    function saveHistory(shortUrl, longUrl) {
+      const history = getHistory();
+      history.unshift({ shortUrl, longUrl, date: new Date().toISOString() });
+      if (history.length > 10) history.pop();
+      localStorage.setItem('url-history', JSON.stringify(history));
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const history = getHistory();
+      if (history.length === 0) { historyDiv.innerHTML = ''; return; }
+      historyDiv.innerHTML = '<h2>Recent links</h2>' + history.map(h =>
+        `<div class="history-item">
+          <a href="${h.shortUrl}" target="_blank">${h.shortUrl}</a>
+          <span title="${h.longUrl}">${h.longUrl}</span>
+        </div>`
+      ).join('');
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      resultDiv.classList.remove('visible');
+      errorDiv.classList.remove('visible');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Shortening...';
+
+      try {
+        const res = await fetch('/api/shorten', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: urlInput.value })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Something went wrong');
+        const shortUrl = `${window.location.origin}/${data.slug}`;
+        shortLink.href = shortUrl;
+        shortLink.textContent = shortUrl;
+        resultDiv.classList.add('visible');
+        saveHistory(shortUrl, urlInput.value);
+        urlInput.value = '';
+      } catch (err) {
+        errorDiv.textContent = err.message;
+        errorDiv.classList.add('visible');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Shorten';
+      }
+    });
+
+    copyBtn.addEventListener('click', () => {
+      navigator.clipboard.writeText(shortLink.href);
+      copyBtn.textContent = 'Copied!';
+      setTimeout(() => copyBtn.textContent = 'Copy', 1500);
+    });
+
+    renderHistory();
+  </script>
+</body>
+</html>
